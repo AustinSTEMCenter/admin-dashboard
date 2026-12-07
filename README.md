@@ -11,6 +11,7 @@ This project is currently in a small internal pilot. It is intended for a few AS
 - The eight most recently modified files visible to the user in Google Drive
 - ClickUp tasks assigned to the signed-in user, when ClickUp OAuth is configured
 - A private Grand Opening guest dashboard sourced from the restricted Luma export in Google Sheets
+- A Grand Opening door check-in counter and a live board with guest count and Stripe donation total
 - Responsive desktop and mobile layouts
 
 The dashboard is read-only. It does not edit Google Calendar events, modify Drive files, or change ClickUp tasks.
@@ -92,6 +93,18 @@ The `/events/grand-opening` route reads the work-owned Luma CSV import from Goog
 
 For `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY`, Vercel accepts the key as a multiline value. Local `.env.local` files can use escaped `\n` line breaks as shown in `.env.example`; the application accepts either format.
 
+### Grand Opening live board
+
+The `/events/grand-opening/board` route is a projector-friendly board that shows the live door count and the Stripe donation total, refreshing every 15 seconds. It polls `/api/grand-opening/board`, which runs on the server behind Clerk sign-in; Stripe and Upstash credentials never reach the browser. Each source is optional and the board shows "not connected" for any source whose variables are unset. Add `?demo` to the URL to preview the layout with sample numbers.
+
+- **Guests checked in** reads `go:arrivals` from the same Upstash Redis store as the door check-in counter (`KV_REST_API_URL`, `KV_REST_API_TOKEN`, injected by the Vercel Upstash integration).
+- **Donations raised** totals succeeded USD Stripe charges, net of refunds:
+
+  ```text
+  STRIPE_SECRET_KEY              restricted key with Charges: Read permission only
+  GRAND_OPENING_DONATIONS_SINCE  optional ISO date (e.g. 2026-08-22T00:00:00-05:00); unset counts every charge
+  ```
+
 ## Deploying the pilot to Vercel
 
 1. Import this repository into Vercel.
@@ -105,16 +118,23 @@ For `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY`, Vercel accepts the key as a multiline 
    GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY
    ```
 
-3. If ClickUp should be included in the pilot, also add:
+3. For the Grand Opening check-in counter and live board, connect the Upstash Redis store (adds `KV_REST_API_URL` and `KV_REST_API_TOKEN`) and optionally add:
+
+   ```text
+   STRIPE_SECRET_KEY
+   GRAND_OPENING_DONATIONS_SINCE
+   ```
+
+4. If ClickUp should be included in the pilot, also add:
 
    ```text
    CLICKUP_CLIENT_ID
    CLICKUP_CLIENT_SECRET
    ```
 
-4. Deploy the project.
-5. Add the Vercel deployment URL as an allowed origin in Google Cloud and an allowed URL in Clerk, following the redirect URL shown by Clerk.
-6. Confirm that the Google OAuth consent screen remains restricted to the ASC Workspace domain.
+5. Deploy the project.
+6. Add the Vercel deployment URL as an allowed origin in Google Cloud and an allowed URL in Clerk, following the redirect URL shown by Clerk.
+7. Confirm that the Google OAuth consent screen remains restricted to the ASC Workspace domain.
 
 Clerk development keys are acceptable for a brief, low-traffic preview, subject to Clerk's development-instance limits. Use a Clerk production instance and production keys before treating the dashboard as a permanent internal service.
 

@@ -3,7 +3,7 @@ import "server-only";
 /*
  * Grand-opening check-in counter — two integers in Upstash Redis.
  *
- *   go:arrivals    total guests checked in (shown on the public board)
+ *   go:arrivals    total guests checked in (also shown on /events/grand-opening/board)
  *   go:departures  guests who have left (admin only; in-room = arrivals − departures)
  *
  * All mutations are single atomic Redis commands so several greeters can tap
@@ -12,9 +12,6 @@ import "server-only";
  *
  * Env (injected by the Vercel ↔ Upstash integration):
  *   KV_REST_API_URL, KV_REST_API_TOKEN
- *
- * The same read path lives in web/ascweb/lib/grand-opening/checkin-counter.ts;
- * keep the key names in sync.
  */
 
 const KEYS = { arrivals: "go:arrivals", departures: "go:departures" } as const;
@@ -24,6 +21,10 @@ export type { Counts } from "./checkin-counter-rules";
 import type { Counts } from "./checkin-counter-rules";
 
 type RedisResponse = { result?: unknown; error?: string };
+
+export function counterConfigured(): boolean {
+  return Boolean(process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN);
+}
 
 async function redis(command: (string | number)[]): Promise<unknown> {
   const url = process.env.KV_REST_API_URL;
