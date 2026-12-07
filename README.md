@@ -1,6 +1,6 @@
 # ASC Admin Dashboard
 
-An internal Austin STEM Center dashboard that brings together a team member's Google Calendar, recent Google Drive files, and assigned ClickUp tasks.
+An internal Austin STEM Center dashboard that brings together a team member's Google Calendar and recent Google Drive files, the team's task board, and program signups from Givebutter.
 
 This project is currently in a small internal pilot. It is intended for a few ASC staff members to test on a Vercel deployment before the product and integrations are finalized.
 
@@ -9,10 +9,11 @@ This project is currently in a small internal pilot. It is intended for a few AS
 - Google-only sign-in through Clerk
 - This week's events from the signed-in user's primary Google Calendar
 - The eight most recently modified files visible to the user in Google Drive
-- ClickUp tasks assigned to the signed-in user, when ClickUp OAuth is configured
+- A shared team task board (Convex): four fixed statuses, areas, assignees, due dates, checklists, and comments
+- Program signups from Givebutter: seats filled per program, rosters, and CSV export
 - Responsive desktop and mobile layouts
 
-The dashboard is read-only. It does not edit Google Calendar events, modify Drive files, or change ClickUp tasks.
+Google and Givebutter data is read-only: the dashboard does not edit Calendar events, modify Drive files, or change anything in Givebutter. The task board is the only part that stores data.
 
 ## Local development
 
@@ -38,12 +39,19 @@ NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_...
 CLERK_SECRET_KEY=sk_test_...
 ```
 
-ClickUp is optional during the pilot. If its variables are omitted, the dashboard displays the ClickUp section as coming soon.
+## Task board (Convex)
 
-```bash
-CLICKUP_CLIENT_ID=...
-CLICKUP_CLIENT_SECRET=...
-```
+The task board stores its data in a Convex project. Without `NEXT_PUBLIC_CONVEX_URL` the Tasks page shows a "not set up" state.
+
+1. Run `pnpm dlx convex dev` and pick the project. It writes `CONVEX_DEPLOYMENT` and `NEXT_PUBLIC_CONVEX_URL` to `.env.local`, pushes the functions in `convex/`, and keeps them in sync while it runs.
+2. In the Clerk dashboard, create a JWT template named `convex` with the claims `aud: "convex"`, `email`, `email_verified`, `name`, and `picture` (the development instance already has one). The board refuses tokens without an email.
+3. In the Convex dashboard, set the deployment's `CLERK_JWT_ISSUER_DOMAIN` environment variable to Clerk's Frontend API URL.
+
+The task board is limited to the verified emails listed in `TASK_TEAM` in `convex/constants.ts`; edit that list to add or remove someone. The dashboard pages themselves require a verified `@austinstemcenter.org` account or an email on that list.
+
+## Program signups (Givebutter)
+
+Set `GIVEBUTTER_API_KEY` to a key created by a Givebutter admin. Each active event campaign is treated as a program; its tickets are the signups and each ticket type's quantity is its capacity. Data is fetched on the server and refreshed every five minutes.
 
 ## Google and Clerk setup
 
@@ -83,28 +91,15 @@ The Grand Opening guest dashboard, door check-in counter, and live board were re
    CLERK_SECRET_KEY
    ```
 
-3. If ClickUp should be included in the pilot, also add:
+3. Deploy the project.
+4. Add the Vercel deployment URL as an allowed origin in Google Cloud and an allowed URL in Clerk, following the redirect URL shown by Clerk.
+5. Confirm that the Google OAuth consent screen remains restricted to the ASC Workspace domain.
+6. For the task board, create a production Convex deployment (`pnpm dlx convex deploy`), set its `CLERK_JWT_ISSUER_DOMAIN`, and add `NEXT_PUBLIC_CONVEX_URL` to the Vercel project. Without it the Tasks page shows "The task board isn't set up yet".
+7. For program signups, add `GIVEBUTTER_API_KEY` to the Vercel project. Without it the Programs page shows "Givebutter isn't connected yet".
 
-   ```text
-   CLICKUP_CLIENT_ID
-   CLICKUP_CLIENT_SECRET
-   ```
-
-4. Deploy the project.
-5. Add the Vercel deployment URL as an allowed origin in Google Cloud and an allowed URL in Clerk, following the redirect URL shown by Clerk.
-6. Confirm that the Google OAuth consent screen remains restricted to the ASC Workspace domain.
+Changing `TASK_TEAM` needs both a Convex deploy (board access) and a Vercel deploy (dashboard access).
 
 Clerk development keys are acceptable for a brief, low-traffic preview, subject to Clerk's development-instance limits. Use a Clerk production instance and production keys before treating the dashboard as a permanent internal service.
-
-### ClickUp OAuth
-
-If ClickUp is enabled, create a ClickUp OAuth app and register this callback URL:
-
-```text
-https://YOUR-VERCEL-DOMAIN/api/clickup/callback
-```
-
-The callback must exactly match the deployed Vercel domain. ClickUp is optional for the first pilot; leaving its environment variables unset is the simplest way to test only Google Calendar and Drive.
 
 ## Assistant pilot checklist
 
@@ -116,9 +111,8 @@ Ask the first tester to check the following:
 - Confirm that this week's Calendar events appear and open in Google Calendar.
 - Confirm that recent Drive files appear and open in Google Drive.
 - If prompted to reconnect Google, use `/account`, reconnect, and reload the dashboard.
-- If ClickUp is enabled, connect it and confirm that assigned tasks appear and open correctly.
 - Check the dashboard on both a phone and a desktop browser.
-- Sign out and confirm that `/dashboard` is no longer accessible.
+- Sign out and confirm that `/dashboard`, `/tasks`, and `/programs` are no longer accessible.
 - Record any permission errors, blank states, incorrect data, layout problems, or confusing instructions.
 
 ## Validation
@@ -136,7 +130,6 @@ There is not yet an automated test suite. Authentication and third-party integra
 ## Known pre-production follow-ups
 
 - Narrow Google OAuth scopes to the final least-privilege set and keep the code, Clerk, and Google Cloud configuration synchronized.
-- Add and validate OAuth `state` for the ClickUp connection flow before a broader rollout.
 - Replace Clerk development credentials with production credentials.
 - Add automated coverage for authentication, integration error states, and core dashboard rendering.
-- Finalize which shared calendars, Drive folders, and ClickUp workspaces the team should see.
+- Finalize which shared calendars and Drive folders the team should see.
