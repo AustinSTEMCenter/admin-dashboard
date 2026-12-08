@@ -45,12 +45,24 @@ export type Signup = {
   email: string;
   phone: string;
   ticket: string;
+  /** The ticket name without its club and program, e.g. "5 Sessions". */
+  option: string;
   signedUpAt: string;
   notes: string;
   checkedIn: boolean;
 };
 
-export type TicketType = { id: number; name: string; price: number; capacity: number | null; sold: number };
+export type TicketType = {
+  id: number;
+  name: string;
+  option: string;
+  price: number;
+  capacity: number | null;
+  sold: number;
+};
+
+/** One club's tickets and roster. `name` is null when a program isn't split into clubs. */
+export type ProgramGroup = { name: string | null; ticketTypes: TicketType[]; signups: Signup[] };
 
 export type Program = {
   id: number;
@@ -64,6 +76,7 @@ export type Program = {
   sold: number;
   newThisWeek: number;
   signups: Signup[];
+  groups: ProgramGroup[];
 };
 
 export type ProgramsResult =
@@ -108,6 +121,43 @@ function toIso(value: string | null) {
   return value.includes("T") ? value : `${value.replace(" ", "T")}Z`;
 }
 
+/**
+ * Club tickets are named "Club: Program - Option", e.g.
+ * "Homeschool Club: Spark & Motion - 5 Sessions" → club "Homeschool Club", option "5 Sessions".
+ * Any other name has no club and is shown whole.
+ */
+function parseTicketName(name: string) {
+  const match = /^([^:]+): .+? - (.+)$/.exec(name);
+
+  return match ? { club: match[1].trim(), option: match[2].trim() } : { club: null, option: name };
+}
+
+/**
+ * Some campaigns hold more than one club (Maker Impact and Homeschool share a
+ * campaign), so split their tickets and rosters by club, alphabetically so the
+ * order is the same in every program.
+ */
+function groupByClub(ticketTypes: TicketType[], signups: Signup[]): ProgramGroup[] {
+  const clubs = new Set(
+    [...ticketTypes.map((type) => type.name), ...signups.map((signup) => signup.ticket)].map(
+      (name) => parseTicketName(name).club,
+    ),
+  );
+
+  if (clubs.size < 2) {
+    return [{ name: null, ticketTypes, signups }];
+  }
+
+  return [...clubs]
+    // Tickets outside any club (an add-on, say) go last.
+    .sort((a, b) => (a === null ? 1 : b === null ? -1 : a.localeCompare(b)))
+    .map((club) => ({
+      name: club ?? "Other tickets",
+      ticketTypes: ticketTypes.filter((type) => parseTicketName(type.name).club === club),
+      signups: signups.filter((signup) => parseTicketName(signup.ticket).club === club),
+    }));
+}
+
 function field(ticket: ApiTicket, match: (title: string) => boolean) {
   return (ticket.custom_fields ?? [])
     .filter((item) => match(item.title.toLowerCase()) && item.value?.trim())
@@ -130,6 +180,7 @@ function toSignup(ticket: ApiTicket): Signup {
     email: ticket.email ?? "",
     phone: ticket.phone ?? "",
     ticket: ticket.title,
+    option: parseTicketName(ticket.title).option,
     signedUpAt: ticket.created_at,
     notes: notes.join(" · "),
     checkedIn: Boolean(ticket.checked_in_at),
@@ -178,6 +229,15 @@ export async function getPrograms(): Promise<ProgramsResult> {
       const startAt = toIso(campaign.event?.start_at ?? null);
       const endAt = toIso(campaign.event?.end_at ?? null);
       const capacities = types.map((type) => type.total_quantity);
+      const programTicketTypes = types.map((type) => ({
+        id: type.id,
+        name: type.name,
+        option: parseTicketName(type.name).option,
+        price: Number(type.price),
+        capacity: type.total_quantity,
+        sold: sold.filter((ticket) => ticket.title === type.name).length,
+      }));
+      const signups = sold.map(toSignup).sort((a, b) => b.signedUpAt.localeCompare(a.signedUpAt));
 
       return {
         id: campaign.id,
@@ -186,21 +246,14 @@ export async function getPrograms(): Promise<ProgramsResult> {
         startAt,
         endAt,
         isPast: Boolean(endAt && new Date(endAt).getTime() < now),
-        ticketTypes: types.map((type) => ({
-          id: type.id,
-          name: type.name,
-          price: Number(type.price),
-          capacity: type.total_quantity,
-          sold: sold.filter((ticket) => ticket.title === type.name).length,
-        })),
+        ticketTypes: programTicketTypes,
         capacity: capacities.length === 0 || capacities.some((capacity) => capacity === null)
           ? null
           : capacities.reduce<number>((total, capacity) => total + (capacity ?? 0), 0),
         sold: sold.length,
         newThisWeek: sold.filter((ticket) => now - new Date(ticket.created_at).getTime() < WEEK_MS).length,
-        signups: sold
-          .map(toSignup)
-          .sort((a, b) => b.signedUpAt.localeCompare(a.signedUpAt)),
+        signups,
+        groups: groupByClub(programTicketTypes, signups),
       };
     });
 
