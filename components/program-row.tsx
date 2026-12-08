@@ -32,6 +32,15 @@ export function ProgramRow({ program, selected = false }: { program: Program; se
           style={{ width: `${percent}%` }}
         />
       </span>
+      {program.groups.length > 1 ? (
+        <span className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+          {program.groups.map((group) => (
+            <span key={group.name} className={group.signups.length === 0 ? "text-muted-foreground" : undefined}>
+              {group.name} <span className="font-mono font-semibold">{group.signups.length}</span>
+            </span>
+          ))}
+        </span>
+      ) : null}
       <span className="flex justify-between gap-3 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
         <span>{formatProgramDates(program.startAt, program.endAt)}</span>
         {full ? (

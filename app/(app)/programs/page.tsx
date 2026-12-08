@@ -3,7 +3,9 @@ import { Ticket } from "lucide-react";
 import { EmptyState, PageHeading, Section } from "@/components/dashboard-ui";
 import { ProgramRow } from "@/components/program-row";
 import { formatProgramDates, formatProgramTime, formatShortDate } from "@/lib/format";
-import { getPrograms, type Program } from "@/lib/givebutter";
+import { getPrograms, type Program, type ProgramGroup, type Signup, type TicketType } from "@/lib/givebutter";
+
+const CLUB_LIST = new Intl.ListFormat("en-US", { type: "conjunction" });
 
 const ACTION_CLASS =
   "inline-flex min-h-11 items-center border border-foreground/40 px-3.5 text-xs font-semibold uppercase tracking-widest whitespace-nowrap transition-colors hover:bg-foreground hover:text-background";
@@ -20,6 +22,96 @@ function Summary({ label, value, note, alert = false }: { label: string; value: 
   );
 }
 
+function TicketTypes({ ticketTypes }: { ticketTypes: TicketType[] }) {
+  return (
+    <ul className="mt-3 grid gap-x-6 border-b border-border sm:grid-cols-2">
+      {ticketTypes.map((type) => (
+        <li key={type.id} className="flex items-baseline justify-between gap-3 border-t border-border py-2 text-[13px]">
+          <span className="min-w-0">{type.option}</span>
+          <span className="shrink-0 font-mono text-xs">
+            {type.sold}
+            {type.capacity !== null ? ` / ${type.capacity}` : null}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function SignupTable({ signups }: { signups: Signup[] }) {
+  return (
+    <div className="mt-4 overflow-x-auto border border-border">
+      <table className="w-full min-w-[640px] border-collapse text-[13px]">
+        <thead>
+          <tr className="text-left font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+            {["Student", "Age", "Grown-up", "Ticket", "Signed up", "Notes from form"].map((heading) => (
+              <th key={heading} scope="col" className="whitespace-nowrap px-3.5 py-2.5 font-medium">
+                {heading}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {signups.map((signup) => (
+            <tr key={signup.id} className="border-t border-border align-top">
+              <th scope="row" className="whitespace-nowrap px-3.5 py-3 text-left font-semibold">
+                {signup.student}
+              </th>
+              <td className="px-3.5 py-3">{signup.age}</td>
+              <td className="px-3.5 py-3">
+                <span className="block whitespace-nowrap">{signup.adult}</span>
+                <span className="block text-xs text-muted-foreground">{signup.email}</span>
+              </td>
+              <td className="min-w-32 px-3.5 py-3">{signup.option}</td>
+              <td className="whitespace-nowrap px-3.5 py-3 font-mono text-xs">{formatShortDate(signup.signedUpAt)}</td>
+              <td className={signup.notes ? "min-w-44 px-3.5 py-3" : "px-3.5 py-3 text-muted-foreground"}>
+                {signup.notes || "None"}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** One club's roster, or the whole roster when the program isn't split into clubs. */
+function RosterGroup({ group }: { group: ProgramGroup }) {
+  const count = group.signups.length;
+
+  if (!group.name) {
+    return (
+      <>
+        {group.ticketTypes.length > 1 ? <TicketTypes ticketTypes={group.ticketTypes} /> : null}
+        {count === 0 ? (
+          <EmptyState icon={Ticket} title="No signups yet" message="Tickets sold for this program will appear here." />
+        ) : (
+          <SignupTable signups={group.signups} />
+        )}
+      </>
+    );
+  }
+
+  return (
+    <section className="mt-7 border-t-2 border-foreground pt-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h3 className="text-base font-semibold">{group.name}</h3>
+        <span className={count === 0 ? "font-mono text-xs text-muted-foreground" : "font-mono text-xs font-semibold"}>
+          {count} {count === 1 ? "student" : "students"}
+        </span>
+      </div>
+      {group.ticketTypes.length > 0 ? <TicketTypes ticketTypes={group.ticketTypes} /> : null}
+      {count === 0 ? (
+        <p className="mt-4 border border-dashed border-border px-4 py-5 text-center text-sm text-muted-foreground">
+          No one has signed up for {group.name} yet.
+        </p>
+      ) : (
+        <SignupTable signups={group.signups} />
+      )}
+    </section>
+  );
+}
+
 function Roster({ program }: { program: Program }) {
   const time = formatProgramTime(program.startAt, program.endAt);
   const detail = [formatProgramDates(program.startAt, program.endAt), time].filter(Boolean).join(" · ");
@@ -30,6 +122,11 @@ function Roster({ program }: { program: Program }) {
         <div className="min-w-0">
           <h2 className="text-sm font-semibold uppercase tracking-widest">{program.title}</h2>
           <p className="mt-1 text-xs text-muted-foreground">{detail}</p>
+          {program.groups.length > 1 ? (
+            <p className="mt-1 text-xs text-muted-foreground">
+              {program.groups.length} separate rosters: {CLUB_LIST.format(program.groups.map((group) => group.name ?? ""))}.
+            </p>
+          ) : null}
         </div>
         <div className="flex flex-wrap gap-2">
           <a href={`/programs/${program.id}/export`} className={ACTION_CLASS}>
@@ -41,56 +138,9 @@ function Roster({ program }: { program: Program }) {
         </div>
       </div>
 
-      {program.ticketTypes.length > 1 ? (
-        <ul className="mt-5 grid gap-x-6 border-b border-border sm:grid-cols-2">
-          {program.ticketTypes.map((type) => (
-            <li key={type.id} className="flex items-baseline justify-between gap-3 border-t border-border py-2 text-[13px]">
-              <span className="min-w-0">{type.name}</span>
-              <span className="shrink-0 font-mono text-xs">
-                {type.sold}
-                {type.capacity !== null ? ` / ${type.capacity}` : null}
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-
-      {program.signups.length === 0 ? (
-        <EmptyState icon={Ticket} title="No signups yet" message="Tickets sold for this program will appear here." />
-      ) : (
-        <div className="mt-5 overflow-x-auto border border-border">
-          <table className="w-full min-w-[640px] border-collapse text-[13px]">
-            <thead>
-              <tr className="text-left font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
-                {["Student", "Age", "Grown-up", "Ticket", "Signed up", "Notes from form"].map((heading) => (
-                  <th key={heading} scope="col" className="whitespace-nowrap px-3.5 py-2.5 font-medium">
-                    {heading}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {program.signups.map((signup) => (
-                <tr key={signup.id} className="border-t border-border align-top">
-                  <th scope="row" className="whitespace-nowrap px-3.5 py-3 text-left font-semibold">
-                    {signup.student}
-                  </th>
-                  <td className="px-3.5 py-3">{signup.age}</td>
-                  <td className="px-3.5 py-3">
-                    <span className="block whitespace-nowrap">{signup.adult}</span>
-                    <span className="block text-xs text-muted-foreground">{signup.email}</span>
-                  </td>
-                  <td className="min-w-40 px-3.5 py-3">{signup.ticket}</td>
-                  <td className="whitespace-nowrap px-3.5 py-3 font-mono text-xs">{formatShortDate(signup.signedUpAt)}</td>
-                  <td className={signup.notes ? "min-w-44 px-3.5 py-3" : "px-3.5 py-3 text-muted-foreground"}>
-                    {signup.notes || "None"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {program.groups.map((group) => (
+        <RosterGroup key={group.name ?? "all"} group={group} />
+      ))}
       <p className="mt-3.5 text-xs text-muted-foreground">Read-only: refunds and edits happen in Givebutter.</p>
     </section>
   );

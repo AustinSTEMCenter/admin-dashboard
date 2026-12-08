@@ -34,19 +34,35 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     return new Response("Program not found", { status: 404 });
   }
 
+  const byClub = program.groups.length > 1;
   const rows = [
-    ["Student", "Age", "Grown-up", "Email", "Phone", "Ticket", "Signed up (Central)", "Notes from form", "Checked in"],
-    ...program.signups.map((signup) => [
-      signup.student,
-      signup.age,
-      signup.adult,
-      signup.email,
-      signup.phone,
-      signup.ticket,
-      formatSignedUp(signup.signedUpAt),
-      signup.notes,
-      signup.checkedIn ? "Yes" : "No",
-    ]),
+    [
+      "Student",
+      "Age",
+      "Grown-up",
+      "Email",
+      "Phone",
+      "Ticket",
+      "Signed up (Central)",
+      "Notes from form",
+      "Checked in",
+      // Last, so the other columns keep their places for any sheet built on them.
+      ...(byClub ? ["Club"] : []),
+    ],
+    ...program.groups.flatMap((group) =>
+      group.signups.map((signup) => [
+        signup.student,
+        signup.age,
+        signup.adult,
+        signup.email,
+        signup.phone,
+        signup.ticket,
+        formatSignedUp(signup.signedUpAt),
+        signup.notes,
+        signup.checkedIn ? "Yes" : "No",
+        ...(byClub ? [group.name ?? ""] : []),
+      ]),
+    ),
   ];
   const filename = `${program.title.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase()}-roster.csv`;
 
