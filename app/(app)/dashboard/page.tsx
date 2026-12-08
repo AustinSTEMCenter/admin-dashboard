@@ -9,7 +9,6 @@ import {
 
 import { EmptyState, PageHeading, Section, Stat } from "@/components/dashboard-ui";
 import { ProgramRow } from "@/components/program-row";
-import { MyTasks, TaskStats } from "@/components/tasks/home-tasks";
 import { getPrograms, type ProgramsResult } from "@/lib/givebutter";
 import {
   getGoogleWorkspaceData,
@@ -361,13 +360,12 @@ export default async function Dashboard() {
 
   return (
     <>
-      <PageHeading title={heading} detail="Here is what needs you today." />
+      <PageHeading title={heading} detail="Your week, program signups and recent files." />
 
       <section
         aria-label="Today"
-        className="grid grid-cols-2 gap-px border border-border bg-border lg:grid-cols-4"
+        className="grid grid-cols-2 gap-px border border-border bg-border"
       >
-        <TaskStats />
         <Stat label="Events today" value={eventsToday.value} note={eventsToday.note} href={CALENDAR_URL} />
         <Stat label="New signups" value={signups.value} note={signups.note} href="/programs" />
       </section>
@@ -385,28 +383,17 @@ export default async function Dashboard() {
         )}
       </Section>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Section
-          index="02"
-          title="My tasks"
-          detail="Open tasks assigned to you, soonest first."
-          action={{ href: "/tasks", label: "Open board" }}
-        >
-          <MyTasks />
-        </Section>
-
-        <Section
-          index="03"
-          title="Program signups"
-          detail="Open programs on Givebutter."
-          action={{ href: "/programs", label: "All programs" }}
-        >
-          <SignupsContent programs={programs} />
-        </Section>
-      </div>
+      <Section
+        index="02"
+        title="Program signups"
+        detail="Open programs on Givebutter."
+        action={{ href: "/programs", label: "All programs" }}
+      >
+        <SignupsContent programs={programs} />
+      </Section>
 
       <Section
-        index="04"
+        index="03"
         title="Recent Drive files"
         detail="Your eight most recently modified files."
         action={{ href: DRIVE_URL, label: "Open Drive" }}

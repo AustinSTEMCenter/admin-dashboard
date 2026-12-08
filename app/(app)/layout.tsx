@@ -3,7 +3,6 @@ import Link from "next/link";
 import { UserButton } from "@clerk/nextjs";
 
 import { AppNav } from "@/components/app-nav";
-import { ConvexClientProvider } from "@/components/convex-provider";
 import { GOOGLE_WORKSPACE_OAUTH_SCOPES } from "@/lib/google-workspace";
 import { isStaff } from "@/lib/staff";
 import { getWeekDays } from "@/lib/week";
@@ -49,7 +48,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </header>
         <main className="flex flex-col gap-6">
           {staff ? (
-            <ConvexClientProvider>{children}</ConvexClientProvider>
+            children
           ) : (
             <div className="flex min-h-48 flex-col items-center justify-center border border-dashed border-border px-6 py-8 text-center">
               <p className="text-sm font-medium">This account doesn&apos;t have access</p>
