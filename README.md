@@ -1,6 +1,6 @@
 # ASC Admin Dashboard
 
-An internal Austin STEM Center dashboard that brings together a team member's Google Calendar and recent Google Drive files, the team's task board, and program signups from Givebutter.
+An internal Austin STEM Center dashboard that brings together a team member's Google Calendar and recent Google Drive files, and program signups from Givebutter.
 
 This project is currently in a small internal pilot. It is intended for a few ASC staff members to test on a Vercel deployment before the product and integrations are finalized.
 
@@ -9,11 +9,10 @@ This project is currently in a small internal pilot. It is intended for a few AS
 - Google-only sign-in through Clerk
 - This week's events from the signed-in user's primary Google Calendar
 - The eight most recently modified files visible to the user in Google Drive
-- A shared team task board (Convex): four fixed statuses, areas, assignees, due dates, checklists, and comments
 - Program signups from Givebutter: seats filled per program, rosters, and CSV export
 - Responsive desktop and mobile layouts
 
-Google and Givebutter data is read-only: the dashboard does not edit Calendar events, modify Drive files, or change anything in Givebutter. The task board is the only part that stores data.
+Google and Givebutter data is read-only: the dashboard does not edit Calendar events, modify Drive files, or change anything in Givebutter. It stores no data of its own.
 
 ## Local development
 
@@ -32,22 +31,13 @@ pnpm dev
 
 Open [http://localhost:3001](http://localhost:3001).
 
-Create `.env.local` with the Clerk keys:
+Create `.env.local` with the Clerk keys and, for program signups, the Givebutter key:
 
 ```bash
 NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_...
 CLERK_SECRET_KEY=sk_test_...
+GIVEBUTTER_API_KEY=...
 ```
-
-## Task board (Convex)
-
-The task board stores its data in a Convex project. Without `NEXT_PUBLIC_CONVEX_URL` the Tasks page shows a "not set up" state.
-
-1. Run `pnpm dlx convex dev` and pick the project. It writes `CONVEX_DEPLOYMENT` and `NEXT_PUBLIC_CONVEX_URL` to `.env.local`, pushes the functions in `convex/`, and keeps them in sync while it runs.
-2. In the Clerk dashboard, create a JWT template named `convex` with the claims `aud: "convex"`, `email`, `email_verified`, `name`, and `picture` (the development instance already has one). The board refuses tokens without an email.
-3. In the Convex dashboard, set the deployment's `CLERK_JWT_ISSUER_DOMAIN` environment variable to Clerk's Frontend API URL.
-
-The task board is limited to the verified emails listed in `TASK_TEAM` in `convex/constants.ts`; edit that list to add or remove someone. The dashboard pages themselves require a verified `@austinstemcenter.org` account or an email on that list.
 
 ## Program signups (Givebutter)
 
@@ -77,6 +67,10 @@ The scopes above match the current pilot implementation. The dashboard only disp
 
 After changing Google scopes, existing users must open `/account` and reconnect Google so their access token includes the updated permissions.
 
+### Archived: task board
+
+An in-house task board built on Convex was removed before launch. The code is preserved on the `archive/task-board` branch.
+
 ### Archived: Grand Opening event tools
 
 The Grand Opening guest dashboard, door check-in counter, and live board were removed after the event. The code is preserved on the `archive/grand-opening` branch and the `grand-opening-2026` tag.
@@ -94,10 +88,7 @@ The Grand Opening guest dashboard, door check-in counter, and live board were re
 3. Deploy the project.
 4. Add the Vercel deployment URL as an allowed origin in Google Cloud and an allowed URL in Clerk, following the redirect URL shown by Clerk.
 5. Confirm that the Google OAuth consent screen remains restricted to the ASC Workspace domain.
-6. For the task board, create a production Convex deployment (`pnpm dlx convex deploy`), set its `CLERK_JWT_ISSUER_DOMAIN`, and add `NEXT_PUBLIC_CONVEX_URL` to the Vercel project. Without it the Tasks page shows "The task board isn't set up yet".
-7. For program signups, add `GIVEBUTTER_API_KEY` to the Vercel project. Without it the Programs page shows "Givebutter isn't connected yet".
-
-Changing `TASK_TEAM` needs both a Convex deploy (board access) and a Vercel deploy (dashboard access).
+6. For program signups, add `GIVEBUTTER_API_KEY` to the Vercel project. Without it the Programs page shows "Givebutter isn't connected yet".
 
 Clerk development keys are acceptable for a brief, low-traffic preview, subject to Clerk's development-instance limits. Use a Clerk production instance and production keys before treating the dashboard as a permanent internal service.
 
@@ -112,7 +103,7 @@ Ask the first tester to check the following:
 - Confirm that recent Drive files appear and open in Google Drive.
 - If prompted to reconnect Google, use `/account`, reconnect, and reload the dashboard.
 - Check the dashboard on both a phone and a desktop browser.
-- Sign out and confirm that `/dashboard`, `/tasks`, and `/programs` are no longer accessible.
+- Sign out and confirm that `/dashboard` and `/programs` are no longer accessible.
 - Record any permission errors, blank states, incorrect data, layout problems, or confusing instructions.
 
 ## Validation
