@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 
 import { ConnectGoogleButton } from "@/components/connect-google-button";
-import { EmptyState, PageHeading, Section, Stat } from "@/components/dashboard-ui";
+import { EmptyState, PageHeading, Section } from "@/components/dashboard-ui";
 import { ProgramRow } from "@/components/program-row";
 import { getPrograms, type ProgramsResult } from "@/lib/givebutter";
 import type { GoogleService } from "@/lib/google-scopes";
@@ -116,24 +116,38 @@ function isOnDay(event: GoogleCalendarEvent, dayKey: string) {
   return event.end.dateTime ? chicagoDayKey(new Date(event.end.dateTime)) >= dayKey : startKey === dayKey;
 }
 
-function eventsTodayStat(calendar: GoogleDataResult<GoogleCalendarEvent[]>, today: GoogleCalendarEvent[]) {
-  if (calendar.status !== "connected") {
-    return { value: "—", note: "Calendar not connected" };
+/** One line under the date: today's events and this week's signups. */
+function todaySummary(
+  calendar: GoogleDataResult<GoogleCalendarEvent[]>,
+  today: GoogleCalendarEvent[],
+  programs: ProgramsResult,
+) {
+  const parts: string[] = [];
+
+  if (calendar.status === "connected") {
+    const now = Date.now();
+    const next = today.find(
+      (event) => event.start.dateTime && new Date(event.start.dateTime).getTime() > now,
+    );
+
+    parts.push(
+      today.length === 0
+        ? "Nothing on your calendar today"
+        : `${today.length} ${today.length === 1 ? "event" : "events"} today${next ? `, next at ${formatEventTime(next)}` : ""}`,
+    );
   }
 
-  const now = Date.now();
-  const next = today.find(
-    (event) => event.start.dateTime && new Date(event.start.dateTime).getTime() > now,
-  );
+  if (programs.status === "connected") {
+    const signups = programs.programs
+      .filter((program) => !program.isPast)
+      .reduce((total, program) => total + program.newThisWeek, 0);
 
-  return {
-    value: String(today.length),
-    note: next
-      ? `Next: ${formatEventTime(next)} · ${next.title || "Untitled event"}`
-      : today.length > 0
-        ? "Nothing else scheduled today"
-        : "Nothing on your calendar",
-  };
+    if (signups > 0) {
+      parts.push(`${signups} new ${signups === 1 ? "signup" : "signups"} this week`);
+    }
+  }
+
+  return parts.join(" · ") || undefined;
 }
 
 function EventChip({ event }: { event: GoogleCalendarEvent }) {
@@ -168,7 +182,7 @@ function CalendarWeekView({
   return (
     <>
       {/* Week grid on tablet and up */}
-      <div className="mt-5 hidden overflow-hidden border border-border md:grid md:grid-cols-7 md:divide-x md:divide-border">
+      <div className="mt-5 hidden border-t border-border md:grid md:grid-cols-7 md:divide-x md:divide-border">
         {days.map((day) => (
           <div
             key={day.key}
@@ -194,7 +208,7 @@ function CalendarWeekView({
       </div>
 
       {/* Stacked days on phones */}
-      <div className="mt-5 divide-y divide-border border border-border md:hidden">
+      <div className="mt-5 divide-y divide-border border-t border-border md:hidden">
         {days.map((day) => {
           const events = grouped.get(day.key) ?? [];
 
@@ -202,7 +216,7 @@ function CalendarWeekView({
             <div
               key={day.key}
               className={cn(
-                "flex gap-3 px-4 py-3",
+                "flex gap-3 px-2 py-3",
                 day.isToday && "bg-secondary/40",
                 day.isPast && "opacity-60",
               )}
@@ -277,7 +291,7 @@ function DriveContent({ drive }: { drive: GoogleDataResult<GoogleDriveFile[]> })
   }
 
   return (
-    <div className="mt-5 grid gap-x-6 border-b border-border md:grid-cols-2">
+    <div className="mt-5 border-b border-border">
       {drive.data.map((file) => (
         <a
           key={file.id}
@@ -331,37 +345,20 @@ function SignupsContent({ programs }: { programs: ProgramsResult }) {
   );
 }
 
-function signupsStat(programs: ProgramsResult) {
-  if (programs.status !== "connected") {
-    return { value: "—", note: programs.status === "unavailable" ? "Givebutter unavailable" : "Givebutter not connected yet" };
-  }
-
-  const open = programs.programs.filter((program) => !program.isPast);
-  const withNew = open.filter((program) => program.newThisWeek > 0);
-
-  return {
-    value: String(open.reduce((total, program) => total + program.newThisWeek, 0)),
-    note:
-      withNew.length > 0
-        ? `this week, across ${withNew.length} ${withNew.length === 1 ? "program" : "programs"}`
-        : "none in the last 7 days",
-  };
-}
-
 export default async function Dashboard() {
   const [workspace, programs] = await Promise.all([getGoogleWorkspaceData(), getPrograms()]);
-  const signups = signupsStat(programs);
   const days = getWeekDays();
   const today = days.find((day) => day.isToday) ?? days[0];
   const grouped = groupEventsByDay(
     workspace.calendar.status === "connected" ? workspace.calendar.data : [],
     days,
   );
-  const eventsToday = eventsTodayStat(
+  const summary = todaySummary(
     workspace.calendar,
     workspace.calendar.status === "connected"
       ? workspace.calendar.data.filter((event) => isOnDay(event, today.key))
       : [],
+    programs,
   );
   const heading = new Intl.DateTimeFormat("en-US", {
     weekday: "long",
@@ -372,22 +369,9 @@ export default async function Dashboard() {
 
   return (
     <>
-      <PageHeading title={heading} detail="Your week, program signups and recent files." />
+      <PageHeading title={heading} detail={summary} />
 
-      <section
-        aria-label="Today"
-        className="grid grid-cols-2 gap-px border border-border bg-border"
-      >
-        <Stat label="Events today" value={eventsToday.value} note={eventsToday.note} href={CALENDAR_URL} />
-        <Stat label="New signups" value={signups.value} note={signups.note} href="/programs" />
-      </section>
-
-      <Section
-        index="01"
-        title="This week"
-        detail="Sunday through Saturday, from your Google Calendar."
-        action={{ href: CALENDAR_URL, label: "Open Calendar" }}
-      >
+      <Section title="This week" action={{ href: CALENDAR_URL, label: "Open Calendar" }}>
         {workspace.calendar.status === "connected" ? (
           <CalendarWeekView days={days} grouped={grouped} />
         ) : (
@@ -395,23 +379,15 @@ export default async function Dashboard() {
         )}
       </Section>
 
-      <Section
-        index="02"
-        title="Program signups"
-        detail="Open programs on Givebutter."
-        action={{ href: "/programs", label: "All programs" }}
-      >
-        <SignupsContent programs={programs} />
-      </Section>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Section title="Program signups" action={{ href: "/programs", label: "All programs" }}>
+          <SignupsContent programs={programs} />
+        </Section>
 
-      <Section
-        index="03"
-        title="Recent Drive files"
-        detail="Your eight most recently modified files."
-        action={{ href: DRIVE_URL, label: "Open Drive" }}
-      >
-        <DriveContent drive={workspace.drive} />
-      </Section>
+        <Section title="Recent Drive files" action={{ href: DRIVE_URL, label: "Open Drive" }}>
+          <DriveContent drive={workspace.drive} />
+        </Section>
+      </div>
     </>
   );
 }

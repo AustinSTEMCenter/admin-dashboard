@@ -25,8 +25,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             </span>
           </div>
           <div className="flex items-center justify-between gap-4 border-b border-border">
-            <div className="flex items-center gap-6">
-              <Link href="/dashboard" className="py-2">
+            <div className="flex items-stretch gap-6">
+              <Link href="/dashboard" className="flex items-center py-2">
                 <Image
                   src="/asc-logo-horizontal.png"
                   alt="Austin STEM Center admin"

@@ -19,7 +19,7 @@ export function AppNav({ variant }: { variant: "header" | "bottom" }) {
       aria-label="Sections"
       className={cn(
         variant === "header"
-          ? "hidden sm:flex"
+          ? "-mb-px hidden sm:flex"
           : "fixed inset-x-0 bottom-0 z-10 flex border-t-2 border-foreground bg-card pb-[env(safe-area-inset-bottom)] sm:hidden",
       )}
     >
@@ -33,8 +33,14 @@ export function AppNav({ variant }: { variant: "header" | "bottom" }) {
             aria-current={active ? "page" : undefined}
             className={cn(
               "flex items-center justify-center text-xs font-semibold uppercase tracking-widest transition-colors",
-              variant === "header" ? "min-h-11 px-4" : "min-h-14 flex-1",
-              active ? "bg-foreground text-background" : "hover:bg-secondary",
+              variant === "header"
+                ? cn(
+                    "min-h-11 border-b-2 px-4",
+                    active
+                      ? "border-foreground"
+                      : "border-transparent text-muted-foreground hover:text-foreground",
+                  )
+                : cn("min-h-14 flex-1", active ? "bg-foreground text-background" : "hover:bg-secondary"),
             )}
           >
             {section.label}
