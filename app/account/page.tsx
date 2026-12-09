@@ -1,8 +1,6 @@
 import Link from "next/link";
 import { UserProfile } from "@clerk/nextjs";
 
-import { GOOGLE_WORKSPACE_OAUTH_SCOPES } from "@/lib/google-workspace";
-
 export default function AccountPage() {
   return (
     <main className="min-h-screen px-4 py-8 sm:px-6 sm:py-10">
@@ -16,12 +14,10 @@ export default function AccountPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Account settings</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Reconnect Google here to allow the dashboard to show your calendar events and Drive file metadata.
+            Signing in only shares your name and email. Calendar and Drive are optional, and you connect each one from the dashboard.
           </p>
         </div>
-        <UserProfile
-          additionalOAuthScopes={{ google: GOOGLE_WORKSPACE_OAUTH_SCOPES }}
-        />
+        <UserProfile />
       </div>
     </main>
   );

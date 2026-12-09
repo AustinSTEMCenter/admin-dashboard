@@ -3,7 +3,6 @@ import Link from "next/link";
 import { UserButton } from "@clerk/nextjs";
 
 import { AppNav } from "@/components/app-nav";
-import { GOOGLE_WORKSPACE_OAUTH_SCOPES } from "@/lib/google-workspace";
 import { isStaff } from "@/lib/staff";
 import { getWeekDays } from "@/lib/week";
 
@@ -39,11 +38,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               </Link>
               <AppNav variant="header" />
             </div>
-            <UserButton
-              userProfileProps={{
-                additionalOAuthScopes: { google: GOOGLE_WORKSPACE_OAUTH_SCOPES },
-              }}
-            />
+            <UserButton />
           </div>
         </header>
         <main className="flex flex-col gap-6">

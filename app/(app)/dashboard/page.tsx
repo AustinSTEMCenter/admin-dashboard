@@ -1,4 +1,3 @@
-import Link from "next/link";
 import {
   FileSpreadsheet,
   FileText,
@@ -7,9 +6,11 @@ import {
   Ticket,
 } from "lucide-react";
 
+import { ConnectGoogleButton } from "@/components/connect-google-button";
 import { EmptyState, PageHeading, Section, Stat } from "@/components/dashboard-ui";
 import { ProgramRow } from "@/components/program-row";
 import { getPrograms, type ProgramsResult } from "@/lib/givebutter";
+import type { GoogleService } from "@/lib/google-scopes";
 import {
   getGoogleWorkspaceData,
   type GoogleCalendarEvent,
@@ -22,13 +23,26 @@ import { cn } from "@/lib/utils";
 const CALENDAR_URL = "https://calendar.google.com";
 const DRIVE_URL = "https://drive.google.com";
 
+const GOOGLE_SERVICES: Record<GoogleService, { name: string; optIn: string }> = {
+  calendar: {
+    name: "Google Calendar",
+    optIn: "Optional. Connect your calendar to see your week here. The dashboard can only read your events.",
+  },
+  drive: {
+    name: "Google Drive",
+    optIn:
+      "Optional. Connect Drive to list your recently modified files here. The dashboard can only see file names and dates, never what is inside a file.",
+  },
+};
+
 function GoogleConnectionNotice({
-  service,
+  service: serviceKey,
   status,
 }: {
-  service: string;
+  service: GoogleService;
   status: Exclude<GoogleDataResult<unknown>["status"], "connected">;
 }) {
+  const { name: service, optIn } = GOOGLE_SERVICES[serviceKey];
   const title =
     status === "needs_reconnect"
       ? `${service} needs to be reconnected`
@@ -36,22 +50,20 @@ function GoogleConnectionNotice({
 
   const message =
     status === "needs_reconnect"
-      ? "Your Google connection expired and could not be refreshed. Reconnect your account to resume loading data."
+      ? "Your Google connection expired and could not be refreshed. Reconnect to resume loading data."
       : status === "needs_permission"
-        ? "Google did not grant the required read-only permission. Confirm the Calendar and Drive APIs are enabled, then reconnect your account."
+        ? "Google did not grant the read-only permission. Reconnect to try again."
         : status === "unavailable"
           ? "Google could not be reached right now. Please try again in a moment."
-          : "Connect your Google account to securely show your own data in this dashboard.";
+          : optIn;
 
   return (
     <EmptyState title={title} message={message}>
       {status !== "unavailable" ? (
-        <Link
-          href="/account"
-          className="mt-4 bg-primary px-4 py-2 text-xs font-semibold uppercase tracking-widest text-primary-foreground transition-opacity hover:opacity-90"
-        >
-          {status === "needs_reconnect" ? "Reconnect Google" : "Connect Google data"}
-        </Link>
+        <ConnectGoogleButton
+          service={serviceKey}
+          label={status === "needs_connection" ? `Connect ${service}` : `Reconnect ${service}`}
+        />
       ) : null}
     </EmptyState>
   );
@@ -251,7 +263,7 @@ function DriveFileIcon({ mimeType }: { mimeType: string }) {
 
 function DriveContent({ drive }: { drive: GoogleDataResult<GoogleDriveFile[]> }) {
   if (drive.status !== "connected") {
-    return <GoogleConnectionNotice service="Google Drive" status={drive.status} />;
+    return <GoogleConnectionNotice service="drive" status={drive.status} />;
   }
 
   if (drive.data.length === 0) {
@@ -379,7 +391,7 @@ export default async function Dashboard() {
         {workspace.calendar.status === "connected" ? (
           <CalendarWeekView days={days} grouped={grouped} />
         ) : (
-          <GoogleConnectionNotice service="Google Calendar" status={workspace.calendar.status} />
+          <GoogleConnectionNotice service="calendar" status={workspace.calendar.status} />
         )}
       </Section>
 
