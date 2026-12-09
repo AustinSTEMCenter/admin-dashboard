@@ -45,7 +45,8 @@ export function GoogleSignInButton() {
     setPending(true);
 
     // Full OAuth redirect (unlike One Tap) so Google shows the account
-    // chooser and Clerk stores an access token for the dashboard.
+    // chooser. Sign-in asks only for name and email; Calendar and Drive are
+    // granted separately from the dashboard's Connect buttons.
     const { error } = await signIn.sso({
       strategy: "oauth_google",
       redirectUrl: "/dashboard",

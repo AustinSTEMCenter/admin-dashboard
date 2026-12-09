@@ -1,15 +1,9 @@
 import { auth, clerkClient } from "@clerk/nextjs/server";
 
+import { GOOGLE_SCOPES, type GoogleService } from "@/lib/google-scopes";
 import { getWeekRange } from "@/lib/week";
 
 type ClerkClient = Awaited<ReturnType<typeof clerkClient>>;
-
-// Must match the scopes configured on the Google connection in the Clerk
-// dashboard, or reconnecting keeps prompting for consent.
-export const GOOGLE_WORKSPACE_OAUTH_SCOPES = [
-  "https://www.googleapis.com/auth/calendar.readonly",
-  "https://www.googleapis.com/auth/drive.metadata.readonly",
-];
 
 export type GoogleCalendarEvent = {
   id: string;
@@ -112,49 +106,59 @@ function getDriveFilesUrl() {
   return `https://www.googleapis.com/drive/v3/files?${query}`;
 }
 
-async function hasGoogleAccount(client: ClerkClient, userId: string) {
+/** Scopes Google approved for the user's account, or null if none is linked. */
+async function getApprovedScopes(client: ClerkClient, userId: string) {
   try {
     const user = await client.users.getUser(userId);
-    return user.externalAccounts.some((account) => account.provider === "oauth_google");
+    const account = user.externalAccounts.find((external) => external.provider === "oauth_google");
+    return account ? account.approvedScopes.split(" ") : null;
   } catch (error) {
     console.error("Failed to load Clerk user while checking Google connection", error);
-    return false;
+    return null;
   }
 }
 
 export async function getGoogleWorkspaceData(): Promise<GoogleWorkspaceData> {
   const { userId } = await auth();
+  const notConnected = { status: "needs_connection" } as const;
 
   if (!userId) {
-    return {
-      calendar: { status: "needs_connection" },
-      drive: { status: "needs_connection" },
-    };
+    return { calendar: notConnected, drive: notConnected };
   }
 
   const client = await clerkClient();
   let accessToken: string | undefined;
+  let grantedScopes: string[] | undefined;
 
   try {
     const tokens = await client.users.getUserOauthAccessToken(userId, "google");
     accessToken = tokens.data[0]?.token;
+    grantedScopes = tokens.data[0]?.scopes;
   } catch (error) {
     console.error("Failed to get a Google OAuth access token from Clerk", error);
   }
 
-  if (!accessToken) {
-    // A connected account without a usable token means the token expired
-    // and Clerk could not refresh it — reconnecting fixes that.
-    const status = (await hasGoogleAccount(client, userId))
-      ? ("needs_reconnect" as const)
-      : ("needs_connection" as const);
+  // Sign-in grants only name and email. Each service is opt-in, so only the
+  // ones this user has connected are loaded or offered for reconnection.
+  const scopes = grantedScopes ?? (await getApprovedScopes(client, userId)) ?? [];
+  const isGranted = (service: GoogleService) => scopes.includes(GOOGLE_SCOPES[service]);
 
-    return { calendar: { status }, drive: { status } };
+  if (!accessToken) {
+    // A granted service without a usable token means the token expired and
+    // Clerk could not refresh it — reconnecting fixes that.
+    const status = (service: GoogleService) =>
+      isGranted(service) ? ({ status: "needs_reconnect" } as const) : notConnected;
+
+    return { calendar: status("calendar"), drive: status("drive") };
   }
 
   const [calendarResponse, driveResponse] = await Promise.all([
-    fetchGoogleJson<GoogleCalendarResponse>(getCalendarEventsUrl(), accessToken),
-    fetchGoogleJson<GoogleDriveResponse>(getDriveFilesUrl(), accessToken),
+    isGranted("calendar")
+      ? fetchGoogleJson<GoogleCalendarResponse>(getCalendarEventsUrl(), accessToken)
+      : notConnected,
+    isGranted("drive")
+      ? fetchGoogleJson<GoogleDriveResponse>(getDriveFilesUrl(), accessToken)
+      : notConnected,
   ]);
 
   return {

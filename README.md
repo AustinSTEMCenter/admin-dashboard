@@ -1,14 +1,14 @@
 # ASC Admin Dashboard
 
-An internal Austin STEM Center dashboard that brings together a team member's Google Calendar and recent Google Drive files, and program signups from Givebutter.
+An internal Austin STEM Center dashboard that brings together program signups from Givebutter and, for team members who opt in, their Google Calendar and recent Google Drive files.
 
 This project is currently in a small internal pilot. It is intended for a few ASC staff members to test on a Vercel deployment before the product and integrations are finalized.
 
 ## Current pilot scope
 
-- Google-only sign-in through Clerk
-- This week's events from the signed-in user's primary Google Calendar
-- The eight most recently modified files visible to the user in Google Drive
+- Google-only sign-in through Clerk, which shares only the user's name and email
+- Opt-in: this week's events from the user's primary Google Calendar
+- Opt-in: the eight most recently modified files visible to the user in Google Drive (names and dates only)
 - Program signups from Givebutter: seats filled per program, rosters, and CSV export
 - Responsive desktop and mobile layouts
 
@@ -53,19 +53,26 @@ Google sign-in and Google Workspace access are managed through Clerk. The applic
 4. Create a Web application OAuth client.
 5. In Clerk, add a Google social connection, enable sign-up and sign-in, turn on **Use custom credentials**, and copy Clerk's authorized redirect URI.
 6. Add that exact Clerk redirect URI to the Google OAuth client, then enter the Google client ID and secret in Clerk.
-7. Configure the following scopes in both Clerk's Google connection and the Google OAuth consent screen:
+7. Set the scopes on Clerk's Google connection to the sign-in basics only:
 
    ```text
    openid
    email
    profile
+   ```
+
+8. On the Google OAuth consent screen, list those three plus the two optional scopes:
+
+   ```text
    https://www.googleapis.com/auth/calendar.readonly
    https://www.googleapis.com/auth/drive.metadata.readonly
    ```
 
-The scopes above match the current pilot implementation. The dashboard only displays Calendar events and Drive metadata; it does not read or download Drive file contents.
+Sign-in must never ask for more than name and email. Everything listed on Clerk's Google connection is requested from every user at sign-in, so do not add the Calendar or Drive scopes there.
 
-After changing Google scopes, existing users must open `/account` and reconnect Google so their access token includes the updated permissions.
+Calendar and Drive are opt-in and independent. Each has its own Connect button on the dashboard, which requests only that scope (`lib/google-scopes.ts`, `components/connect-google-button.tsx`). The Drive scope covers file names and dates; the dashboard cannot read or download file contents.
+
+Users who signed in before this change may still have a broader grant on file. They can remove it at [myaccount.google.com/permissions](https://myaccount.google.com/permissions) and sign in again.
 
 ### Archived: task board
 
@@ -99,9 +106,11 @@ Ask the first tester to check the following:
 - Sign in using an ASC Google Workspace account.
 - Confirm that a non-ASC account cannot gain access.
 - Confirm that `/dashboard` loads after sign-in.
-- Confirm that this week's Calendar events appear and open in Google Calendar.
-- Confirm that recent Drive files appear and open in Google Drive.
-- If prompted to reconnect Google, use `/account`, reconnect, and reload the dashboard.
+- Confirm that Google's sign-in screen asks only for name, email and profile picture, with no Calendar or Drive permission.
+- Confirm that the dashboard loads with Calendar and Drive both shown as not connected.
+- Click Connect Google Calendar, approve, and confirm that this week's events appear and open in Google Calendar.
+- Confirm that Drive is still not connected, then connect it and confirm that recent files appear and Calendar still works.
+- Sign out and back in, and confirm that Calendar and Drive are still connected.
 - Check the dashboard on both a phone and a desktop browser.
 - Sign out and confirm that `/dashboard` and `/programs` are no longer accessible.
 - Record any permission errors, blank states, incorrect data, layout problems, or confusing instructions.
@@ -120,7 +129,6 @@ There is not yet an automated test suite. Authentication and third-party integra
 
 ## Known pre-production follow-ups
 
-- Narrow Google OAuth scopes to the final least-privilege set and keep the code, Clerk, and Google Cloud configuration synchronized.
 - Replace Clerk development credentials with production credentials.
 - Add automated coverage for authentication, integration error states, and core dashboard rendering.
 - Finalize which shared calendars and Drive folders the team should see.
